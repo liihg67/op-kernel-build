@@ -171,14 +171,32 @@ jobs:
           REV="${{ matrix.rev }}"
           FILENAME="${{ matrix.cache_file }}"
           BASE_URL="https://github.com/${TARGET_REPO}/releases/download/toolchain-cache"
+          # 上游缓存仓库：已有全套工具链，避免重复下载
+          UPSTREAM_URL="https://github.com/liihg67/OnePlus_KernelSU_SUSFS/releases/download/toolchain-cache"
           
           echo "🔍 Checking if $FILENAME exists in mirror..."
           
           STATUS=$(curl -IsL -o /dev/null -w "%{http_code}" "$BASE_URL/$FILENAME")
           PART_STATUS=$(curl -IsL -o /dev/null -w "%{http_code}" "$BASE_URL/${FILENAME}.partaa")
+          UP_STATUS=$(curl -IsL -o /dev/null -w "%{http_code}" "$UPSTREAM_URL/$FILENAME")
+          UP_PART_STATUS=$(curl -IsL -o /dev/null -w "%{http_code}" "$UPSTREAM_URL/${FILENAME}.partaa")
           
           if [ "$STATUS" -eq 200 ] || [ "$PART_STATUS" -eq 200 ]; then
             echo "✅ ${{ matrix.type_label }} revision ${{ matrix.rev }} already cached."
+          elif [ "$UP_STATUS" -eq 200 ] || [ "$UP_PART_STATUS" -eq 200 ]; then
+            echo "📦 Found in upstream cache. Copying to this repo..."
+            if [ "$UP_STATUS" -eq 200 ]; then
+              curl -LfsS "$UPSTREAM_URL/$FILENAME" -o "$FILENAME"
+              gh release upload "toolchain-cache" "$FILENAME" --clobber --repo "$TARGET_REPO"
+            else
+              for suffix in partaa partab partac partad partae partaf; do
+                C=$(curl -IsL -o /dev/null -w "%{http_code}" "$UPSTREAM_URL/${FILENAME}.${suffix}")
+                if [ "$C" -eq 200 ]; then
+                  curl -LfsS "$UPSTREAM_URL/${FILENAME}.${suffix}" -o "${FILENAME}.${suffix}"
+                  gh release upload "toolchain-cache" "${FILENAME}.${suffix}" --clobber --repo "$TARGET_REPO"
+                fi
+              done
+            fi
           else
             echo "📥 Not found. Downloading ${{ matrix.type_label }} from source..."
             
